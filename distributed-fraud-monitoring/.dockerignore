@@ -1,0 +1,10 @@
+.git
+.gitignore
+.pytest_cache
+**/__pycache__
+**/*.pyc
+reports/run*/
+reports/AUDIT_REPORT.md
+data/input/*.csv
+data/ground_truth/*.csv
+*.zip

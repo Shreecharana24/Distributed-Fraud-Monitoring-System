@@ -1,0 +1,81 @@
+name: fraud-monitoring
+x-common: &common
+  build:
+    context: .
+    dockerfile: infra/Dockerfile
+  image: fraud-lab:1.0
+  networks: [fraudnet]
+  restart: unless-stopped
+  environment:
+    HADOOP_HOME: /opt/hadoop
+    HADOOP_CONF_DIR: /opt/hadoop/etc/hadoop
+    SPARK_HOME: /opt/spark
+    PYSPARK_PYTHON: python3
+    PYSPARK_DRIVER_PYTHON: python3
+services:
+  vm1:
+    <<: *common
+    hostname: vm1
+    command: ["/opt/fraud-infra/vm1.sh"]
+    volumes:
+      - kafka_data:/var/lib/kafka
+      - ./app/producer.py:/opt/producer.py:ro
+      - ./data/input:/input:ro
+    ports: ["9092:9092"]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 9092"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+  vm2:
+    <<: *common
+    hostname: vm2
+    command: ["/opt/fraud-infra/vm2.sh"]
+    volumes:
+      - ./app:/app:ro
+    ports: ["8080:8080", "4040:4040", "7077:7077"]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 7077"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+  vm3:
+    <<: *common
+    hostname: vm3
+    command: ["/opt/fraud-infra/vm3.sh"]
+    volumes:
+      - hdfs_name:/var/lib/hadoop/name
+      - hdfs_data:/var/lib/hadoop/data
+    ports: ["9870:9870", "8083:8081"]
+    healthcheck:
+      test: ["CMD-SHELL", "hdfs dfs -ls / >/dev/null 2>&1 && hdfs dfsadmin -report 2>/dev/null | grep -q 'Live datanodes (1)'"]
+      interval: 10s
+      timeout: 8s
+      retries: 30
+    depends_on:
+      vm2:
+        condition: service_healthy
+  vm4:
+    <<: *common
+    hostname: vm4
+    command: ["/opt/fraud-infra/vm4.sh"]
+    volumes:
+      - ./dashboard:/dashboard:ro
+    ports: ["8501:8501", "8084:8081"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8501/_stcore/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      vm2:
+        condition: service_healthy
+      vm3:
+        condition: service_healthy
+networks:
+  fraudnet:
+    name: fraudnet
+volumes:
+  kafka_data:
+  hdfs_name:
+  hdfs_data:
